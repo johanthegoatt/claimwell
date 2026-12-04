@@ -1,0 +1,128 @@
+"use strict";
+var test = require("node:test");
+var assert = require("node:assert");
+var C = require("../src/core.js");
+
+// Build real tokens in the test so the fixtures are honest base64url, not typed
+// by hand. We only need header and payload to be valid; the signature is any
+// string because the decode and the plain-words read never check it.
+function b64url(obj) {
+  return Buffer.from(JSON.stringify(obj)).toString("base64")
+    .replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+function token(header, payload, sig) {
+  return b64url(header) + "." + b64url(payload) + "." + (sig || "sig");
+}
+
+// A fixed "now": 1 Jan 2024, 00:00 UTC.
+var NOW = Date.UTC(2024, 0, 1, 0, 0, 0);
+var NOW_SEC = Math.floor(NOW / 1000);
+
+test("base64url decodes url-safe text with no padding", function () {
+  // "subject?" base64url encodes with - and _ and no trailing =
+  var enc = Buffer.from("subject?okay>>").toString("base64")
+    .replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+  assert.strictEqual(C.base64UrlToString(enc), "subject?okay>>");
+});
+
+test("base64url decodes UTF-8 (accents and emoji survive)", function () {
+  var text = "Adá Lovelace 🧮";
+  var enc = Buffer.from(text).toString("base64")
+    .replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+  assert.strictEqual(C.base64UrlToString(enc), text);
+});
+
+test("decodeToken reads the header and payload", function () {
+  var t = token({ alg: "HS256", typ: "JWT" }, { sub: "42", name: "Ada" });
+  var r = C.decodeToken(t);
+  assert.ok(r.ok);
+  assert.strictEqual(r.parts, 3);
+  assert.strictEqual(r.header.alg, "HS256");
+  assert.strictEqual(r.payload.name, "Ada");
+});
+
+test("decodeToken flags the wrong number of parts", function () {
+  var r = C.decodeToken("aaa.bbb");
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.parts, 2);
+  assert.ok(r.errors.some(function (e) { return /three parts/.test(e); }));
+});
+
+test("decodeToken reports a payload that is not base64url JSON", function () {
+  var good = b64url({ alg: "none" });
+  var r = C.decodeToken(good + ".!!!not-base64!!!.sig");
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.errors.some(function (e) { return /payload/.test(e); }));
+});
+
+test("empty input asks for a token instead of throwing", function () {
+  var r = C.decodeToken("   ");
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.errors.length >= 1);
+});
+
+test("relTime reads past and future", function () {
+  assert.strictEqual(C.relTime(-7200), "2 hours ago");
+  assert.strictEqual(C.relTime(3 * 86400), "in 3 days");
+  assert.strictEqual(C.relTime(10), "in a few seconds");
+  assert.strictEqual(C.relTime(-5), "just now");
+});
+
+test("formatUTC prints a readable UTC date", function () {
+  assert.strictEqual(C.formatUTC(NOW_SEC), "01 Jan 2024, 00:00 UTC");
+});
+
+test("humanizeClaims labels registered claims and dates the time claims", function () {
+  var rows = C.humanizeClaims({ iss: "me", exp: NOW_SEC + 3600, custom: "x" }, NOW);
+  var iss = rows.find(function (r) { return r.key === "iss"; });
+  var exp = rows.find(function (r) { return r.key === "exp"; });
+  var custom = rows.find(function (r) { return r.key === "custom"; });
+  assert.match(iss.label, /Issuer/);
+  assert.strictEqual(exp.isTime, true);
+  assert.strictEqual(exp.rel, "in 1 hour");
+  assert.strictEqual(custom.registered, false);
+});
+
+test("inspect marks a live token valid", function () {
+  var t = token({ alg: "HS256", typ: "JWT" }, { sub: "1", iat: NOW_SEC - 60, exp: NOW_SEC + 3600 });
+  var r = C.inspect(t, NOW);
+  assert.strictEqual(r.status, "valid");
+});
+
+test("inspect marks an expired token expired and warns", function () {
+  var t = token({ alg: "HS256" }, { exp: NOW_SEC - 3600 });
+  var r = C.inspect(t, NOW);
+  assert.strictEqual(r.status, "expired");
+  assert.ok(r.warnings.some(function (w) { return w.level === "warn" && /Expired/.test(w.text); }));
+});
+
+test("inspect marks a not-yet-valid token notyet", function () {
+  var t = token({ alg: "HS256" }, { nbf: NOW_SEC + 3600, exp: NOW_SEC + 7200 });
+  var r = C.inspect(t, NOW);
+  assert.strictEqual(r.status, "notyet");
+});
+
+test("inspect raises alg: none as a high warning", function () {
+  var t = token({ alg: "none" }, { sub: "1", exp: NOW_SEC + 60 });
+  var r = C.inspect(t, NOW);
+  assert.ok(r.warnings.some(function (w) { return w.level === "high" && /alg: none/.test(w.text); }));
+});
+
+test("inspect warns when there is no exp", function () {
+  var t = token({ alg: "HS256" }, { sub: "1" });
+  var r = C.inspect(t, NOW);
+  assert.strictEqual(r.status, "nodates");
+  assert.ok(r.warnings.some(function (w) { return /never expires/.test(w.text); }));
+});
+
+test("inspect notes an HS algorithm uses a shared secret", function () {
+  var t = token({ alg: "HS256" }, { sub: "1", exp: NOW_SEC + 60 });
+  var r = C.inspect(t, NOW);
+  assert.ok(r.warnings.some(function (w) { return /shared secret/.test(w.text); }));
+});
+
+test("inspect flags a lifetime longer than a year", function () {
+  var t = token({ alg: "RS256" }, { iat: NOW_SEC, exp: NOW_SEC + 40000000 });
+  var r = C.inspect(t, NOW);
+  assert.ok(r.warnings.some(function (w) { return /over a year/.test(w.text); }));
+});
