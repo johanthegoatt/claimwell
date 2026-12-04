@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Claimwell — read a JWT in plain words and see if it's in date</title>
+<meta name="description" content="Paste a JSON Web Token and Claimwell splits it, decodes the header and payload, reads each claim back in plain words, says whether it's expired, and checks an HS256 signature against a secret you paste. Runs in your browser. With Dot." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234b3b8f'/%3E%3Ccircle cx='9' cy='16' r='3.4' fill='%23ffd166'/%3E%3Ccircle cx='16' cy='16' r='3.4' fill='%238ad6c8'/%3E%3Ccircle cx='23' cy='16' r='3.4' fill='%23f78da7'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<header class="top">
+  <h1>Claimwell</h1>
+  <p class="lede">Paste a JSON Web Token. Claimwell splits it on its dots, reads the header and payload back in plain words, tells you whether it's still in date, and can check an <code>HS256</code> signature against your secret.</p>
+</header>
+
+<main class="wrap">
+  <section class="panel">
+    <label class="tokenlabel" for="token">Your token</label>
+    <textarea id="token" class="token" spellcheck="false" autocapitalize="off" autocomplete="off"
+      rows="4" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0In0.abc123"></textarea>
+    <div class="row">
+      <button type="button" class="btn" id="sample">Use a sample</button>
+      <button type="button" class="btn ghost" id="clear">Clear</button>
+      <span id="status" class="status" hidden></span>
+    </div>
+    <div id="split" class="split" aria-label="the three parts, coloured" hidden></div>
+    <ul id="warnings" class="warnings" aria-live="polite" hidden></ul>
+  </section>
+
+  <section class="panel two">
+    <div class="half">
+      <h2>Header</h2>
+      <div id="header-json" class="json" hidden></div>
+    </div>
+    <div class="half">
+      <h2>Payload, claim by claim</h2>
+      <ul id="claims" class="claims" aria-live="polite" hidden></ul>
+    </div>
+  </section>
+
+  <section class="panel verify" id="verify" hidden>
+    <h2>Check the signature <span class="tag">HS256</span></h2>
+    <p class="verify-lede">This token is signed with a shared secret, so the secret alone can prove it hasn't been changed. Type it in and Claimwell checks it here with the browser's own crypto.</p>
+    <div class="row">
+      <input id="secret" class="secret" type="text" spellcheck="false" autocomplete="off"
+        placeholder="the shared secret (the sample's is s3cr3t)" aria-label="shared secret" />
+      <button type="button" class="btn" id="verify-go">Check</button>
+    </div>
+    <p id="verify-out" class="verify-out" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="panel cheat">
+    <h2>The three parts</h2>
+    <table class="cheat-table">
+      <tbody>
+        <tr><td><span class="swatch sw-h"></span></td><td>header</td><td>base64url JSON. The algorithm (<code>alg</code>) and type (<code>typ</code>).</td></tr>
+        <tr><td><span class="swatch sw-p"></span></td><td>payload</td><td>base64url JSON. The claims: who, what, and when it's valid. Readable by anyone.</td></tr>
+        <tr><td><span class="swatch sw-s"></span></td><td>signature</td><td>Raw bytes over the first two parts. Only the key can read it, so Claimwell shows it but does not decode it.</td></tr>
+      </tbody>
+    </table>
+    <p class="cheat-note">The header and payload are not encrypted, only encoded, so never put a password or anything secret in a claim. The registered claim names (<code>iss</code>, <code>sub</code>, <code>aud</code>, <code>exp</code>, <code>nbf</code>, <code>iat</code>, <code>jti</code>) come from RFC 7519.</p>
+  </section>
+</main>
+
+<div id="dot-dock" class="dot-dock">
+  <button id="dot" class="dot" data-mood="calm" aria-describedby="dot-bubble" type="button" title="Dot">
+    <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">
+      <circle class="d d-h" cx="16" cy="30" r="8" fill="#ffd166"/>
+      <circle class="d d-p" cx="32" cy="30" r="8" fill="#8ad6c8"/>
+      <circle class="d d-s" cx="48" cy="30" r="8" fill="#f78da7"/>
+      <circle class="eye" cx="29" cy="28" r="1.9" fill="#2b2448"/>
+      <circle class="eye" cx="35" cy="28" r="1.9" fill="#2b2448"/>
+      <path class="mouth" d="M28 34 q4 3 8 0" stroke="#2b2448" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+    </svg>
+  </button>
+  <div id="dot-bubble" class="dot-bubble" role="status" aria-live="polite"></div>
+  <button id="dot-hide" class="dot-hide" type="button" aria-label="Hide Dot">×</button>
+</div>
+
+<footer class="foot">
+  <p>Claimwell reads a JSON Web Token the way RFC 7519 lays it out: three base64url parts (header, payload, signature) joined by dots, where the first two are plain JSON and the signature is raw bytes over them. It decodes the header and payload, labels the seven registered claims, turns <code>exp</code>, <code>nbf</code> and <code>iat</code> into UTC dates with a rough gap, and flags the things that bite: <code>alg: none</code>, a token with no expiry, one already expired, and one not valid yet. The optional HS256 check runs on the Web Crypto API in the page. Everything happens in your browser, and the page is served with a Content-Security-Policy that blocks every network connection, so a pasted token or secret has nowhere to go.</p>
+</footer>
+
+<script src="src/core.js"></script>
+<script src="src/dot.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>
