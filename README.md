@@ -1,0 +1,74 @@
+# Claimwell
+
+[![test](https://github.com/johanthegoatt/claimwell/actions/workflows/test.yml/badge.svg)](https://github.com/johanthegoatt/claimwell/actions/workflows/test.yml)
+
+Paste a JSON Web Token and Claimwell splits it on its dots, decodes the header
+and payload, reads each claim back in plain words, tells you whether it is still
+in date, and can check an `HS256` signature against a secret you paste. It runs
+entirely in the browser.
+
+A JWT is three base64url chunks joined by dots:
+
+```
+header . payload . signature
+```
+
+The header and payload are base64url-encoded JSON; the signature is raw bytes
+over the first two parts and only means something to whoever holds the key. The
+header and payload are **encoded, not encrypted**, so anyone who has the token
+can read them. Claimwell makes that plain, and it never asks for the secret
+just to read a token.
+
+## What it shows
+
+- The three parts, coloured, so you can see where each one starts and ends.
+- The header, pretty-printed.
+- The payload claim by claim, with the seven registered claims from
+  [RFC 7519](https://www.rfc-editor.org/rfc/rfc7519) labelled in plain words
+  (`iss`, `sub`, `aud`, `exp`, `nbf`, `iat`, `jti`), and `exp`, `nbf` and `iat`
+  turned into UTC dates with a rough "in 3 days" or "2 hours ago".
+- A verdict: in date, expired, not valid yet, or no expiry set.
+- Flags for the things that bite: `alg: none` (no signature at all, which a
+  server must reject), a token with no `exp`, one already expired, one not valid
+  yet, and a lifetime longer than a year.
+
+## Checking an HS256 signature
+
+When the header says `alg: HS256`, the token is signed with one shared secret,
+so the secret alone proves it has not been changed. Type the secret in and
+Claimwell signs `header.payload` with the Web Crypto API and compares the result
+to the signature already on the token. The sample token's secret is `s3cr3t`.
+
+## How the decode works
+
+The base64url decoder, the claim reader and the expiry logic live in
+[`src/core.js`](src/core.js) with no DOM and no network, so the same file runs in
+the page and under `node --test`. `exp`, `nbf` and `iat` are read as seconds
+since 1970 UTC against a "now" the caller passes in, which is what keeps the
+tests the same on every machine.
+
+Worked example, a token that carries `{"exp": 2000000000}` inspected on
+1 Jan 2024:
+
+```js
+const C = require("./src/core.js");
+const r = C.inspect(token, Date.UTC(2024, 0, 1));
+r.status;            // "valid"
+r.claims[0];         // { key: "exp", when: "18 May 2033, 03:33 UTC", rel: "in 9 years", ... }
+```
+
+## Privacy
+
+Everything happens in your browser. The page is served with a
+Content-Security-Policy whose `connect-src 'none'` blocks every network
+connection, so a pasted token or secret cannot leave the page even by accident.
+
+## Run the tests
+
+```
+npm test
+```
+
+## Licence
+
+MIT.
