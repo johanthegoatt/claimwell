@@ -126,3 +126,24 @@ test("inspect flags a lifetime longer than a year", function () {
   var r = C.inspect(t, NOW);
   assert.ok(r.warnings.some(function (w) { return /over a year/.test(w.text); }));
 });
+
+// --- An encrypted token (JWE) is five parts, not a broken JWT ---
+
+test("a five-part token is read as a JWE, not an error", function () {
+  // header{alg,enc} . encrypted_key . iv . ciphertext . tag  (the last four are
+  // raw bytes, so any base64url stands in for them here).
+  var jwe = b64url({ alg: "RSA-OAEP", enc: "A256GCM" }) + ".AAAA.BBBB.CCCC.DDDD";
+  var d = C.decodeToken(jwe);
+  assert.strictEqual(d.jwe, true);
+  assert.strictEqual(d.parts, 5);
+  assert.strictEqual(d.header.enc, "A256GCM");
+  assert.ok(!d.errors.some(function (e) { return /three parts/.test(e); }));
+});
+
+test("inspect marks a JWE as encrypted and names the algorithms", function () {
+  var jwe = b64url({ alg: "RSA-OAEP", enc: "A256GCM" }) + ".AAAA.BBBB.CCCC.DDDD";
+  var r = C.inspect(jwe, NOW);
+  assert.strictEqual(r.status, "encrypted");
+  assert.ok(r.warnings.some(function (w) { return /JWE/.test(w.text); }));
+  assert.ok(r.warnings.some(function (w) { return /A256GCM/.test(w.text); }));
+});
