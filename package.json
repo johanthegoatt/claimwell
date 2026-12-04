@@ -1,0 +1,8 @@
+{
+  "name": "claimwell",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Paste a JSON Web Token and Claimwell splits it, decodes the header and payload, reads each claim back in plain words, says whether it is in date, and checks an HS256 signature against a secret you paste. Runs in the browser. With Dot.",
+  "scripts": { "test": "node --test" },
+  "license": "MIT"
+}
