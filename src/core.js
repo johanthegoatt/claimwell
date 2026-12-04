@@ -90,6 +90,19 @@
     res.segments.header = bits[0] || "";
     res.segments.payload = bits[1] || "";
     res.segments.signature = bits[2] || "";
+
+    // A five-part token is a JWE: an encrypted token, not a signed one. The parts
+    // are header, encrypted key, iv, ciphertext and tag, and only the header is
+    // readable. Say so instead of treating it as a broken JWT.
+    if (bits.length === 5) {
+      res.jwe = true;
+      try {
+        res.header = JSON.parse(base64UrlToString(bits[0] || ""));
+        if (res.header === null || typeof res.header !== "object") throw new Error("not an object");
+      } catch (e) { res.header = null; res.errors.push("The header did not decode as base64url JSON."); }
+      return res;
+    }
+
     if (bits.length !== 3) {
       res.errors.push("A JWT has three parts split by dots (header.payload.signature). This one has " + bits.length + ".");
     }
@@ -159,6 +172,14 @@
     function warn(level, text) { out.warnings.push({ level: level, text: text }); }
 
     var h = decode.header, p = decode.payload;
+
+    // An encrypted token (JWE): read the header, say it is encrypted, and stop.
+    if (decode.jwe) {
+      out.status = "encrypted";
+      warn("info", "This is a JWE, an encrypted token, not a signed JWT. The body is encrypted, so it cannot be read here without the key.");
+      if (h && h.alg) warn("info", "The key is wrapped with " + h.alg + (h.enc ? " and the body is encrypted with " + h.enc : "") + ".");
+      return out;
+    }
     if (h && typeof h.alg === "string") {
       var alg = h.alg;
       if (alg.toLowerCase() === "none") {
