@@ -30,6 +30,7 @@
     expired: { cls: "s-warn", text: "Expired", mood: "worried", ctx: "warn" },
     notyet: { cls: "s-warn", text: "Not valid yet", mood: "worried", ctx: "warn" },
     nodates: { cls: "s-info", text: "No expiry set", mood: "calm", ctx: "warn" },
+    encrypted: { cls: "s-info", text: "Encrypted (JWE)", mood: "calm", ctx: "ok" },
     undecodable: { cls: "s-bad", text: "Could not read it", mood: "puzzled", ctx: "bad" }
   };
 
