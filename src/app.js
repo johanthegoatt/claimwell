@@ -56,8 +56,10 @@
       } else {
         val = "<code>" + esc(String(r.value)) + "</code>";
       }
-      var tag = r.registered ? ' <span class="reg">' + esc(r.label) + "</span>" : "";
-      return '<li class="' + (r.registered ? "claim reg-claim" : "claim") + '">' +
+      var labelled = r.registered || r.common;
+      var tag = labelled ? ' <span class="reg">' + esc(r.label) + "</span>" : "";
+      var cls = r.registered ? "claim reg-claim" : (r.common ? "claim common-claim" : "claim");
+      return '<li class="' + cls + '">' +
         '<span class="ckey">' + esc(r.key) + "</span>" + tag +
         '<span class="cval">' + val + "</span></li>";
     }).join("");
