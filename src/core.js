@@ -70,7 +70,34 @@
     iat: "Issued at",
     jti: "Token ID"
   };
-  var TIME_CLAIMS = { exp: true, nbf: true, iat: true };
+
+  // Claims that aren't in RFC 7519 but turn up on nearly every real token: the
+  // OpenID Connect ID-token and profile claims (OpenID Connect Core 1.0, sections
+  // 2 and 5.1) and the OAuth access-token claims (RFC 9068). Labelled so you can
+  // read an ID token or an access token without a spec open beside you.
+  var COMMON = {
+    azp: "Authorized party, the client the token was issued to",
+    nonce: "Nonce, ties the token back to one login request (replay guard)",
+    auth_time: "When the user actually signed in",
+    acr: "How strongly the user was authenticated (assurance level)",
+    amr: "How the user signed in (password, OTP, passkey...)",
+    at_hash: "A hash of the access token, to bind the two together",
+    c_hash: "A hash of the authorization code",
+    sid: "Session ID at the login provider",
+    scope: "The scopes (permissions) this token carries",
+    client_id: "The client this access token was issued to",
+    email: "Email address",
+    email_verified: "Whether the provider has verified the email",
+    name: "Full name",
+    given_name: "First name",
+    family_name: "Last name",
+    preferred_username: "The username the user goes by",
+    picture: "Profile picture URL",
+    locale: "Preferred language / region",
+    roles: "Roles the app granted (app-specific, not a standard claim)",
+    groups: "Groups the user is in (app-specific, not a standard claim)"
+  };
+  var TIME_CLAIMS = { exp: true, nbf: true, iat: true, auth_time: true };
 
   // Split and decode. Always returns an object; errors are collected, not thrown,
   // so the page can show what it managed to read even from a broken token.
@@ -152,7 +179,11 @@
     var rows = [];
     Object.keys(payload).forEach(function (key) {
       var value = payload[key];
-      var row = { key: key, label: REGISTERED[key] || key, registered: !!REGISTERED[key], value: value };
+      var known = REGISTERED[key] || COMMON[key] || key;
+      var row = {
+        key: key, label: known, value: value,
+        registered: !!REGISTERED[key], common: !REGISTERED[key] && !!COMMON[key]
+      };
       if (TIME_CLAIMS[key] && typeof value === "number") {
         row.when = formatUTC(value);
         row.rel = relTime(value - now);
@@ -189,7 +220,11 @@
       } else if (/^(RS|PS|ES|EdDSA)/.test(alg)) {
         warn("info", alg + " signs with a private key and is checked with the matching public key, so only the issuer can mint tokens.");
       }
-      if (h.typ && h.typ !== "JWT") warn("info", "The header typ is " + h.typ + ", not the usual JWT.");
+      if (h.typ === "at+jwt" || h.typ === "application/at+jwt") {
+        warn("info", "The header typ is at+jwt, so this is an OAuth 2.0 access token (RFC 9068), not an OIDC ID token. Expect scope, client_id and azp rather than profile claims.");
+      } else if (h.typ && h.typ !== "JWT") {
+        warn("info", "The header typ is " + h.typ + ", not the usual JWT.");
+      }
       if (h.kid) warn("info", "The header names a key id (kid): " + h.kid + ". The server uses it to pick which key verifies the token.");
     }
 
@@ -225,6 +260,7 @@
     inspect: inspect,
     relTime: relTime,
     formatUTC: formatUTC,
-    REGISTERED: REGISTERED
+    REGISTERED: REGISTERED,
+    COMMON: COMMON
   };
 });
