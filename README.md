@@ -27,6 +27,11 @@ just to read a token.
   [RFC 7519](https://www.rfc-editor.org/rfc/rfc7519) labelled in plain words
   (`iss`, `sub`, `aud`, `exp`, `nbf`, `iat`, `jti`), and `exp`, `nbf` and `iat`
   turned into UTC dates with a rough "in 3 days" or "2 hours ago".
+- The common non-registered claims from [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
+  and OAuth access tokens ([RFC 9068](https://www.rfc-editor.org/rfc/rfc9068))
+  labelled too, so you can read an ID token or an access token (`azp`, `nonce`,
+  `auth_time`, `acr`, `amr`, `at_hash`, `scope`, `email`, `name`...) without a
+  spec open beside you. A `typ: at+jwt` header is called out as an access token.
 - A verdict: in date, expired, not valid yet, or no expiry set.
 - Flags for the things that bite: `alg: none` (no signature at all, which a
   server must reject), a token with no `exp`, one already expired, one not valid
