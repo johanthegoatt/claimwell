@@ -83,6 +83,40 @@ test("humanizeClaims labels registered claims and dates the time claims", functi
   assert.strictEqual(custom.registered, false);
 });
 
+test("humanizeClaims labels common OIDC claims without calling them registered", function () {
+  var rows = C.humanizeClaims({ sub: "1", azp: "web", nonce: "n1", scope: "openid email" }, NOW);
+  var azp = rows.find(function (r) { return r.key === "azp"; });
+  var scope = rows.find(function (r) { return r.key === "scope"; });
+  var sub = rows.find(function (r) { return r.key === "sub"; });
+  assert.strictEqual(azp.common, true);
+  assert.strictEqual(azp.registered, false);
+  assert.match(azp.label, /Authorized party/);
+  assert.match(scope.label, /scopes/);
+  assert.strictEqual(sub.registered, true); // still an RFC 7519 claim, not "common"
+  assert.strictEqual(sub.common, false);
+});
+
+test("auth_time is dated like the other time claims", function () {
+  var rows = C.humanizeClaims({ auth_time: NOW_SEC - 300 }, NOW);
+  var at = rows.find(function (r) { return r.key === "auth_time"; });
+  assert.strictEqual(at.isTime, true);
+  assert.strictEqual(at.rel, "5 minutes ago");
+});
+
+test("an unknown claim is left plain, neither registered nor common", function () {
+  var rows = C.humanizeClaims({ wibble: "x" }, NOW);
+  var w = rows.find(function (r) { return r.key === "wibble"; });
+  assert.strictEqual(w.registered, false);
+  assert.strictEqual(w.common, false);
+  assert.strictEqual(w.label, "wibble");
+});
+
+test("inspect notes an at+jwt header as an OAuth access token", function () {
+  var t = token({ alg: "RS256", typ: "at+jwt" }, { sub: "1", scope: "read", exp: NOW_SEC + 60 });
+  var r = C.inspect(t, NOW);
+  assert.ok(r.warnings.some(function (w) { return /access token \(RFC 9068\)/.test(w.text); }));
+});
+
 test("inspect marks a live token valid", function () {
   var t = token({ alg: "HS256", typ: "JWT" }, { sub: "1", iat: NOW_SEC - 60, exp: NOW_SEC + 3600 });
   var r = C.inspect(t, NOW);
