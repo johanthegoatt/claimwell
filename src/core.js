@@ -270,6 +270,19 @@
     } else if (decode.ok) {
       out.status = "nodates";
     }
+
+    // Size matters because of where a token is kept. A browser cookie holds about
+    // 4 KB, and most servers and proxies cap a whole request header at around 8 KB
+    // by default (nginx 8k, Apache ~8190), so a large token can be dropped or the
+    // request rejected with a 4xx before the app ever reads it.
+    if (typeof token === "string") {
+      var size = token.trim().length;
+      if (size > 8192) {
+        warn("high", "This token is " + size + " bytes, over the ~8 KB a request header is usually allowed (nginx, Apache and many proxies). Sending it can fail with a 400 or 431 before your app sees it. Trim the claims, or keep the data server-side and put a reference in the token.");
+      } else if (size > 4096) {
+        warn("warn", "This token is " + size + " bytes, over the ~4 KB a browser allows in a single cookie, so it cannot be stored in one cookie as-is. Shrink it or keep it somewhere other than a cookie.");
+      }
+    }
     return out;
   }
 
