@@ -44,6 +44,9 @@ just to read a token.
 - Flags for timestamps that don't add up: `exp` at or before `iat` (expired on
   arrival), `nbf` at or after `exp` (no window when it is valid), and an `iat`
   set in the future (a clock ahead, or a tampered token).
+- A size warning, because where a token is kept caps how big it can be: over
+  ~4 KB it won't fit in one browser cookie, and over ~8 KB it can be dropped or
+  rejected (400/431) by servers and proxies that cap the request header.
 
 ## Checking an HS256 signature
 
