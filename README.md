@@ -36,6 +36,14 @@ just to read a token.
 - Flags for the things that bite: `alg: none` (no signature at all, which a
   server must reject), a token with no `exp`, one already expired, one not valid
   yet, and a lifetime longer than a year.
+- Flags for the header telling the verifier where to get its key: `jku`/`x5u`
+  (a URL to fetch the key from, only safe if the host is already trusted) and
+  `jwk`/`x5c` (the token carrying its own key, which a server must never trust to
+  verify the token itself). Both are standard JWT attack surface
+  ([RFC 7515](https://www.rfc-editor.org/rfc/rfc7515) §4.1, OWASP JWT guidance).
+- Flags for timestamps that don't add up: `exp` at or before `iat` (expired on
+  arrival), `nbf` at or after `exp` (no window when it is valid), and an `iat`
+  set in the future (a clock ahead, or a tampered token).
 
 ## Checking an HS256 signature
 
