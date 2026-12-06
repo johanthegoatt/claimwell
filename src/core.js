@@ -226,6 +226,17 @@
         warn("info", "The header typ is " + h.typ + ", not the usual JWT.");
       }
       if (h.kid) warn("info", "The header names a key id (kid): " + h.kid + ". The server uses it to pick which key verifies the token.");
+      if (h.jku || h.x5u) {
+        var urlParam = h.jku ? "jku" : "x5u";
+        warn("high", "The header gives a URL (" + urlParam + ") for the key that verifies this token. A server that follows it must accept only keys from a host it already trusts, or an attacker can host their own key there and have a forged token accepted.");
+      }
+      if (h.jwk || h.x5c) {
+        var keyParam = h.jwk ? "jwk" : "x5c";
+        warn("high", "The token carries its own verifying key (" + keyParam + "). A server must never check a token with a key the token itself supplies: anyone could then sign their own token and have it accepted. The key must come from the server's own trusted set.");
+      }
+      if (h.crit) {
+        warn("info", "The header marks some extensions as critical (crit). A verifier that does not understand every name listed here must reject the token rather than ignore them.");
+      }
     }
 
     if (p) {
@@ -243,8 +254,18 @@
       if (expired) warn("warn", "Expired " + relTime(p.exp - now) + " (" + formatUTC(p.exp) + ").");
       if (notYet) warn("warn", "Not valid yet. It starts " + relTime(p.nbf - now) + " (" + formatUTC(p.nbf) + ").");
       if (!hasExp) warn("warn", "No exp claim, so this token never expires on its own. Short lifetimes are safer.");
-      if (hasExp && typeof p.iat === "number" && p.exp - p.iat > 31536000) {
+      var hasIat = typeof p.iat === "number";
+      if (hasExp && hasIat && p.exp - p.iat > 31536000) {
         warn("info", "The lifetime from iat to exp is over a year. That is a long time for one token to stay usable.");
+      }
+      if (hasExp && hasIat && p.exp <= p.iat) {
+        warn("high", "exp is at or before iat, so the token is already expired the moment it is issued. That is almost always a bug in whatever minted it.");
+      }
+      if (hasNbf && hasExp && p.nbf >= p.exp) {
+        warn("high", "nbf is at or after exp, so there is no window in which this token is valid.");
+      }
+      if (hasIat && p.iat > now + 60) {
+        warn("warn", "iat is in the future (" + relTime(p.iat - now) + "). Either the issuer's clock is ahead of yours or the token was tampered with. Allow only a small amount of clock skew.");
       }
     } else if (decode.ok) {
       out.status = "nodates";
