@@ -181,3 +181,33 @@ test("inspect marks a JWE as encrypted and names the algorithms", function () {
   assert.ok(r.warnings.some(function (w) { return /JWE/.test(w.text); }));
   assert.ok(r.warnings.some(function (w) { return /A256GCM/.test(w.text); }));
 });
+
+test("inspect flags a header that points to a key URL (jku/x5u)", function () {
+  var t = token({ alg: "RS256", jku: "https://evil.example/keys.json" }, { sub: "1", exp: NOW_SEC + 3600 });
+  var r = C.inspect(t, NOW);
+  assert.ok(r.warnings.some(function (w) { return w.level === "high" && /jku/.test(w.text); }));
+});
+
+test("inspect flags a token that carries its own key (jwk/x5c)", function () {
+  var t = token({ alg: "RS256", x5c: ["MIID..."] }, { sub: "1", exp: NOW_SEC + 3600 });
+  var r = C.inspect(t, NOW);
+  assert.ok(r.warnings.some(function (w) { return w.level === "high" && /x5c/.test(w.text); }));
+});
+
+test("inspect flags exp at or before iat", function () {
+  var t = token({ alg: "HS256" }, { sub: "1", iat: NOW_SEC + 100, exp: NOW_SEC + 100 });
+  var r = C.inspect(t, NOW);
+  assert.ok(r.warnings.some(function (w) { return w.level === "high" && /expired the moment/.test(w.text); }));
+});
+
+test("inspect flags nbf at or after exp (no valid window)", function () {
+  var t = token({ alg: "HS256" }, { sub: "1", nbf: NOW_SEC + 7200, exp: NOW_SEC + 3600 });
+  var r = C.inspect(t, NOW);
+  assert.ok(r.warnings.some(function (w) { return w.level === "high" && /no window/.test(w.text); }));
+});
+
+test("inspect flags an iat in the future", function () {
+  var t = token({ alg: "HS256" }, { sub: "1", iat: NOW_SEC + 86400, exp: NOW_SEC + 90000 });
+  var r = C.inspect(t, NOW);
+  assert.ok(r.warnings.some(function (w) { return w.level === "warn" && /iat is in the future/.test(w.text); }));
+});
