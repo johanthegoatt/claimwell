@@ -211,3 +211,23 @@ test("inspect flags an iat in the future", function () {
   var r = C.inspect(t, NOW);
   assert.ok(r.warnings.some(function (w) { return w.level === "warn" && /iat is in the future/.test(w.text); }));
 });
+
+test("inspect flags a token too big for one cookie (>4KB)", function () {
+  var big = "x".repeat(5000);
+  var t = token({ alg: "HS256" }, { sub: "1", data: big, exp: NOW_SEC + 3600 });
+  var r = C.inspect(t, NOW);
+  assert.ok(r.warnings.some(function (w) { return w.level === "warn" && /4 ?KB|single cookie/.test(w.text); }));
+});
+
+test("inspect flags a token too big for a request header (>8KB)", function () {
+  var huge = "x".repeat(9000);
+  var t = token({ alg: "HS256" }, { sub: "1", data: huge, exp: NOW_SEC + 3600 });
+  var r = C.inspect(t, NOW);
+  assert.ok(r.warnings.some(function (w) { return w.level === "high" && /8 ?KB|400 or 431/.test(w.text); }));
+});
+
+test("inspect does not warn about size for a normal token", function () {
+  var t = token({ alg: "HS256" }, { sub: "1", exp: NOW_SEC + 3600 });
+  var r = C.inspect(t, NOW);
+  assert.ok(!r.warnings.some(function (w) { return /bytes/.test(w.text); }));
+});
